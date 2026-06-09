@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>App WebView H5 功能测试与诊断终端</title>
+    <meta name="description" content="用于原生 App WebView 容器的功能兼容性检测与调试终端，支持相机调用、保存图片、深度链接跳转测试。">
+    <!-- 引入 Outfit 字体与 JetBrains Mono 字体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #080c14;
+            --card-bg: rgba(17, 24, 39, 0.65);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            
+            --primary: #8b5cf6;
+            --primary-glow: rgba(139, 92, 246, 0.4);
+            --secondary: #06b6d4;
+            --secondary-glow: rgba(6, 182, 212, 0.4);
+            --accent: #ec4899;
+            
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --info: #3b82f6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px 16px 220px 16px; /* 底部预留空间给控制台 */
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(139, 92, 246, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(6, 182, 212, 0.15) 0%, transparent 40%);
+            background-attachment: fixed;
+            line-height: 1.5;
+        }
+
+        /* 顶部标题区 */
+        header {
+            margin-bottom: 24px;
+            text-align: center;
+            position: relative;
+        }
+
+        header h1 {
+            font-size: 24px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 30%, var(--secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+            letter-spacing: -0.5px;
+        }
+
+        header p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* 在线/离线与容器状态指示器 */
+        .status-container {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .status-badge {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--card-border);
+            padding: 4px 10px;
+            border-radius: 100px;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: var(--success);
+            box-shadow: 0 0 8px var(--success);
+            display: inline-block;
+        }
+
+        .status-dot.offline {
+            background-color: var(--danger);
+            box-shadow: 0 0 8px var(--danger);
+        }
+
+        .status-dot.pulse {
+            animation: pulse-glow 1.8s infinite ease-in-out;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.6; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.1); box-shadow: 0 0 12px currentColor; }
+        }
+
+        /* 模块卡片 */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 18px;
+            margin-bottom: 18px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+
+        .card:active {
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 8px;
+            color: #fff;
+        }
+
+        .card-title span.icon {
+            font-size: 18px;
+        }
+
+        .card-desc {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+
+        /* 按钮与网格 */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .flex-col {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+            border: 1px solid var(--card-border);
+            color: var(--text-primary);
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-decoration: none;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            text-align: center;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-1px);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), #7c3aed);
+            border: none;
+            box-shadow: 0 4px 14px var(--primary-glow);
+        }
+        .btn-primary:hover {
+            box-shadow: 0 6px 20px var(--primary-glow);
+            filter: brightness(1.1);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, var(--secondary), #0891b2);
+            border: none;
+            box-shadow: 0 4px 14px var(--secondary-glow);
+        }
+        .btn-secondary:hover {
+            box-shadow: 0 6px 20px var(--secondary-glow);
+            filter: brightness(1.1);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, var(--danger), #dc2626);
+            border: none;
+            box-shadow: 0 4px 14px rgba(239, 68, 68, 0.3);
+        }
+
+        .btn-outline {
+            border: 1px dashed rgba(255, 255, 255, 0.2);
+            background: transparent;
+        }
+
+        /* 隐藏的输入框 */
+        .hidden-input {
+            display: none !important;
+        }
+
+        /* 媒体测试预览区 */
+        .preview-box {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px dashed var(--card-border);
+            border-radius: 12px;
+            width: 100%;
+            height: 180px;
+            margin-top: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .preview-placeholder {
+            color: var(--text-muted);
+            font-size: 12px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .preview-placeholder svg {
+            color: var(--text-muted);
+            opacity: 0.5;
+        }
+
+        .preview-overlay {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            display: flex;
+            gap: 6px;
+        }
+
+        .preview-btn {
+            background: rgba(0, 0, 0, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: white;
+            padding: 5px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+        }
+
+        /* WebRTC 实时相机浮层 */
+        .camera-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .camera-modal video {
+            width: 100%;
+            max-width: 480px;
+            border-radius: 12px;
+            background: #000;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .camera-actions {
+            margin-top: 20px;
+            display: flex;
+            gap: 16px;
+        }
+
+        /* 表单输入框组 */
+        .input-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .text-input {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            padding: 12px;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+        }
+
+        .text-input:focus {
+            border-color: var(--secondary);
+            box-shadow: 0 0 8px rgba(6, 182, 212, 0.2);
+        }
+
+        /* 跳转 Scheme 列表说明 */
+        .scheme-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            margin-top: 6px;
+        }
+
+        /* Web API 信息面板 */
+        .api-info-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .api-info-item {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+        }
+
+        .api-info-key {
+            color: var(--text-secondary);
+        }
+
+        .api-info-val {
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .api-status-supported {
+            color: var(--success);
+        }
+        
+        .api-status-unsupported {
+            color: var(--danger);
+        }
+
+        /* 浮动虚拟控制台 */
+        .console-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 200px;
+            background: rgba(5, 8, 16, 0.95);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .console-header {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 8px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .console-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .console-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .console-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            transition: all 0.1s;
+        }
+
+        .console-btn:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .console-logs {
+            flex: 1;
+            padding: 10px 14px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 11px;
+            line-height: 1.6;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .log-item {
+            margin-bottom: 6px;
+            word-break: break-all;
+            white-space: pre-wrap;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+            padding-bottom: 4px;
+            animation: fadeInLog 0.15s ease-out;
+        }
+
+        @keyframes fadeInLog {
+            from { opacity: 0; transform: translateY(2px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .log-time {
+            color: var(--text-muted);
+            margin-right: 4px;
+        }
+
+        .log-badge {
+            font-size: 9px;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-weight: 600;
+            margin-right: 6px;
+            display: inline-block;
+        }
+
+        .log-info .log-badge {
+            background: rgba(59, 130, 246, 0.15);
+            color: #60a5fa;
+        }
+        
+        .log-info .log-msg {
+            color: var(--text-primary);
+        }
+
+        .log-warn .log-badge {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+        }
+        .log-warn .log-msg {
+            color: #fbbf24;
+        }
+
+        .log-error .log-badge {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+        }
+        .log-error .log-msg {
+            color: #f87171;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1 id="main-title">App WebView H5 调试终端</h1>
+        <p>用于原生 Container 的各项常用能力诊断与测试</p>
+        
+        <div class="status-container">
+            <div class="status-badge" id="online-status">
+                <span class="status-dot pulse" id="online-dot"></span>
+                <span id="online-text">连线中</span>
+            </div>
+            <div class="status-badge">
+                <span class="status-dot pulse" style="background-color: var(--primary); box-shadow: 0 0 8px var(--primary);"></span>
+                <span id="user-agent-hint">Detecting OS...</span>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        
+        <!-- 📸 相机与保存照片测试 -->
+        <section class="card" id="card-camera">
+            <h2 class="card-title">
+                <span class="icon">📸</span> 媒体与文件系统测试
+            </h2>
+            <p class="card-desc">测试 App 能否拉起系统摄像头、选取相册文件以及保存 H5 生成的图片文件。</p>
+            
+            <div class="flex-col">
+                <div class="grid-2">
+                    <!-- 相机调用 (原生) -->
+                    <button class="btn btn-primary" onclick="triggerInput('camera-file')">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                        拍 取 照 片
+                    </button>
+                    <!-- 相册调用 -->
+                    <button class="btn" onclick="triggerInput('gallery-file')">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                        选取本地文件
+                    </button>
+                </div>
+                
+                <div class="grid-2">
+                    <!-- WebRTC 相机流 -->
+                    <button class="btn" onclick="startWebRTC()">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+                        内页WebRTC相机
+                    </button>
+                    <!-- 保存照片 -->
+                    <button class="btn btn-secondary" onclick="savePhoto()">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        保存当前照片
+                    </button>
+                </div>
+
+                <!-- 隐藏的 input 类型 -->
+                <input type="file" accept="image/*" capture="camera" id="camera-file" class="hidden-input" onchange="handleFileSelect(this)">
+                <input type="file" accept="image/*" id="gallery-file" class="hidden-input" onchange="handleFileSelect(this)">
+                
+                <!-- 照片预览区域 -->
+                <div class="preview-box">
+                    <div class="preview-placeholder" id="preview-placeholder">
+                        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                            <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                        <span>暂无照片预览，拍照或上传后显示于此</span>
+                    </div>
+                    <img id="image-preview" class="hidden" alt="Selected Preview">
+                    <div class="preview-overlay hidden" id="preview-overlay">
+                        <button class="preview-btn" onclick="clearPreview()">清除预览</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 🔗 App Scheme 深度链接测试 -->
+        <section class="card" id="card-deeplink">
+            <h2 class="card-title">
+                <span class="icon">🔗</span> App Deep Link 跳转测试
+            </h2>
+            <p class="card-desc">测试 WebView 是否支持从页面拦截、分发并拉起外部原生 App（如微信、支付宝）。</p>
+
+            <div class="flex-col">
+                <!-- 自定义 Scheme 输入框 -->
+                <div class="input-group">
+                    <input type="text" class="text-input" id="custom-scheme" placeholder="输入自定义 Scheme, 如 internal://app/home">
+                    <button class="btn btn-secondary" style="padding: 0 16px;" onclick="jumpToScheme(document.getElementById('custom-scheme').value)">JS跳转</button>
+                </div>
+
+                <div class="grid-2">
+                    <button class="btn btn-outline" onclick="jumpToScheme('weixin://')">
+                        💬 微信 (JS跳转)
+                    </button>
+                    <a class="btn btn-outline" href="weixin://">
+                        💬 微信 (A标签)
+                    </a>
+                </div>
+
+                <div class="grid-2">
+                    <button class="btn btn-outline" onclick="jumpToScheme('alipay://')">
+                        💳 支付宝 (JS跳转)
+                    </button>
+                    <a class="btn btn-outline" href="alipays://platformapi/startapp?appId=20000067">
+                        💳 支付宝 (A标签)
+                    </a>
+                </div>
+
+                <div class="grid-2">
+                    <button class="btn btn-outline" onclick="jumpToScheme('taobao://')">
+                        🛍️ 淘宝 (JS跳转)
+                    </button>
+                    <a class="btn btn-outline" href="taobao://">
+                        🛍️ 淘宝 (A标签)
+                    </a>
+                </div>
+
+                <div class="grid-2">
+                    <button class="btn btn-outline" onclick="jumpToScheme('openapp.jdmobile://')">
+                        🔴 京东 (JS跳转)
+                    </button>
+                    <a class="btn btn-outline" href="openapp.jdmobile://">
+                        🔴 京东 (A标签)
+                    </a>
+                </div>
+
+                <div class="grid-2">
+                    <button class="btn btn-outline" onclick="jumpToScheme('amapuri://')">
+                        🗺️ 高德地图 (JS)
+                    </button>
+                    <a class="btn btn-outline" href="baidumap://">
+                        🗺️ 百度地图 (A)
+                    </a>
+                </div>
+                
+                <div class="scheme-label">
+                    <span>* JS 方式基于 `window.location.href` 重定向</span>
+                    <span>A标签基于 `href` 属性直链</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 🛠 设备与系统 Web API 支持度 -->
+        <section class="card" id="card-webapi">
+            <h2 class="card-title">
+                <span class="icon">🛠</span> 系统 API 支持情况与权限
+            </h2>
+            <p class="card-desc">检测并调试常用的 Web 设备能力，验证 WebView 授权流程。</p>
+            
+            <div class="api-info-list">
+                <!-- 定位 -->
+                <div class="api-info-item">
+                    <span class="api-info-key">地理位置定位 (GPS)</span>
+                    <button class="btn" style="padding: 4px 10px; font-size: 11px;" onclick="testGeolocation()">获取定位</button>
+                </div>
+                
+                <!-- 振动 -->
+                <div class="api-info-item">
+                    <span class="api-info-key">设备震动 (Vibration)</span>
+                    <button class="btn" style="padding: 4px 10px; font-size: 11px;" onclick="testVibration()">振动 300ms</button>
+                </div>
+
+                <!-- 网络速度 -->
+                <div class="api-info-item">
+                    <span class="api-info-key">当前网络类型</span>
+                    <span class="api-info-val" id="net-type">未知</span>
+                </div>
+
+                <!-- 屏幕旋转 -->
+                <div class="api-info-item">
+                    <span class="api-info-key">设备方向角 (Alpha/Beta)</span>
+                    <span class="api-info-val" id="dev-orientation">未激活 (点击开始监听)</span>
+                </div>
+            </div>
+            
+            <div class="grid-2" style="margin-top: 12px;">
+                <button class="btn btn-outline" style="font-size: 11px; padding: 8px;" onclick="listenOrientation()">
+                    📡 监听方向传感器
+                </button>
+                <button class="btn btn-outline" style="font-size: 11px; padding: 8px;" onclick="testNotification()">
+                    🔔 申请系统通知
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- WebRTC 实时相机预览模态框 -->
+    <div class="camera-modal" id="webrtc-modal">
+        <video id="webrtc-video" autoplay playsinline muted></video>
+        <canvas id="webrtc-canvas" class="hidden"></canvas>
+        <div class="camera-actions">
+            <button class="btn btn-danger" onclick="stopWebRTC()">取消关闭</button>
+            <button class="btn btn-secondary" onclick="snapWebRTC()">📸 拍照并截图</button>
+        </div>
+    </div>
+
+    <!-- 💻 虚拟控制台面板 -->
+    <footer class="console-panel">
+        <div class="console-header">
+            <div class="console-title">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                <span>H5 Console 控制台</span>
+            </div>
+            <div class="console-actions">
+                <button class="console-btn" onclick="testConsoleOutput()">
+                    ⚡ 触发Log
+                </button>
+                <button class="console-btn" onclick="copyLogs()">
+                    📋 复制
+                </button>
+                <button class="console-btn" onclick="clearLogs()">
+                    🧹 清空
+                </button>
+            </div>
+        </div>
+        <div class="console-logs" id="console-logs">
+            <!-- 日志条目会通过JS追加于此 -->
+            <div class="log-item log-info">
+                <span class="log-time">[H5]</span> <span class="log-badge">INFO</span> <span class="log-msg">控制台终端加载成功，已成功拦截并转发 console.log 及运行时错误。</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. 虚拟控制台劫持实现 (确保最先运行)
+        // ==========================================
+        (function () {
+            const originalLog = console.log;
+            const originalError = console.error;
+            const originalWarn = console.warn;
+            const originalInfo = console.info;
+
+            function addLogToUI(type, args) {
+                const consoleEl = document.getElementById('console-logs');
+                if (!consoleEl) return;
+                
+                const logItem = document.createElement('div');
+                logItem.className = `log-item log-${type}`;
+                
+                // 将所有参数转成字符串拼接
+                const message = Array.from(args).map(arg => {
+                    if (arg === null) return 'null';
+                    if (arg === undefined) return 'undefined';
+                    if (typeof arg === 'object') {
+                        try {
+                            return JSON.stringify(arg, null, 2);
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }
+                    return String(arg);
+                }).join(' ');
+
+                const now = new Date();
+                const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}.${now.getMilliseconds().toString().padStart(3, '0')}`;
+                const timeSpan = `<span class="log-time">[${timeStr}]</span>`;
+                
+                logItem.innerHTML = `${timeSpan} <span class="log-badge">${type.toUpperCase()}</span> <span class="log-msg"></span>`;
+                logItem.querySelector('.log-msg').textContent = message;
+                
+                consoleEl.appendChild(logItem);
+                
+                // 自动滚动到底部
+                consoleEl.scrollTop = consoleEl.scrollHeight;
+            }
+
+            console.log = function(...args) {
+                originalLog.apply(console, args);
+                addLogToUI('info', args);
+            };
+            console.error = function(...args) {
+                originalError.apply(console, args);
+                addLogToUI('error', args);
+            };
+            console.warn = function(...args) {
+                originalWarn.apply(console, args);
+                addLogToUI('warn', args);
+            };
+            console.info = function(...args) {
+                originalInfo.apply(console, args);
+                addLogToUI('info', args);
+            };
+
+            // 异常捕获
+            window.onerror = function(message, source, lineno, colno, error) {
+                const cleanSource = source ? source.substring(source.lastIndexOf('/') + 1) : 'unknown';
+                addLogToUI('error', [`全局报错: ${message} (在 ${cleanSource} 第 ${lineno}行:${colno}列)`]);
+                return false;
+            };
+
+            window.onunhandledrejection = function(event) {
+                addLogToUI('error', [`异步Promise异常: ${event.reason}`]);
+            };
+        })();
+
+        // ==========================================
+        // 2. 状态检测与基础配置
+        // ==========================================
+        // 初始化操作系统检测显示
+        const ua = navigator.userAgent;
+        const userAgentText = document.getElementById('user-agent-hint');
+        if (/android/i.test(ua)) {
+            userAgentText.textContent = "Android OS";
+        } else if (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) {
+            userAgentText.textContent = "iOS Devices";
+        } else {
+            userAgentText.textContent = "PC / Desktop";
+        }
+
+        // 网络状态检测
+        function updateOnlineStatus() {
+            const onlineDot = document.getElementById('online-dot');
+            const onlineText = document.getElementById('online-text');
+            if (navigator.onLine) {
+                onlineDot.classList.remove('offline');
+                onlineText.textContent = "在线";
+                console.log("设备网络状态已连接 (Online)");
+            } else {
+                onlineDot.classList.add('offline');
+                onlineText.textContent = "离线";
+                console.warn("设备网络已断开 (Offline)");
+            }
+        }
+        window.addEventListener('online', updateOnlineStatus);
+        window.addEventListener('offline', updateOnlineStatus);
+        updateOnlineStatus();
+
+        // 获取并展示网络细节
+        if (navigator.connection) {
+            const netTypeEl = document.getElementById('net-type');
+            netTypeEl.textContent = `${navigator.connection.effectiveType || '未知'} (${navigator.connection.type || '无'})`;
+        }
+
+        // ==========================================
+        // 3. 控制台面板辅助功能
+        // ==========================================
+        function clearLogs() {
+            document.getElementById('console-logs').innerHTML = '';
+            console.log('控制台已清空。');
+        }
+
+        function copyLogs() {
+            const logs = document.querySelectorAll('.log-item');
+            let text = '';
+            logs.forEach(log => {
+                text += log.innerText + '\n';
+            });
+            
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    alert('日志复制成功！');
+                }).catch(err => {
+                    fallbackCopyText(text);
+                });
+            } else {
+                fallbackCopyText(text);
+            }
+        }
+
+        function fallbackCopyText(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed'; // 避免页面滚动
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                alert('日志复制成功 (Fallback)！');
+            } catch (err) {
+                console.error('复制失败：', err);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function testConsoleOutput() {
+            console.log('这是一条普通的 console.log 调试信息。参数测试：', { test: true, num: 1024 });
+            console.warn('警告：这是一条 console.warn 测试日志。');
+            console.error('错误：模拟运行时 console.error 输出。');
+        }
+
+        // ==========================================
+        // 4. 相机与相册测试逻辑
+        // ==========================================
+        function triggerInput(id) {
+            console.log(`尝试调起输入组件: #${id}`);
+            const el = document.getElementById(id);
+            if (el) {
+                el.click();
+            } else {
+                console.error(`无法找到 ID 为 ${id} 的输入元素`);
+            }
+        }
+
+        function handleFileSelect(input) {
+            const file = input.files[0];
+            if (!file) {
+                console.log('未选择任何文件/拍照已取消。');
+                return;
+            }
+
+            console.log(`获取到选定文件: [名称] ${file.name}, [大小] ${(file.size / 1024).toFixed(2)} KB, [MIME类型] ${file.type}`);
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.getElementById('image-preview');
+                const placeholder = document.getElementById('preview-placeholder');
+                const overlay = document.getElementById('preview-overlay');
+                
+                img.src = e.target.result;
+                img.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                overlay.classList.remove('hidden');
+                
+                console.log('文件载入 FileReader 成功，预览图已挂载渲染。');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearPreview() {
+            const img = document.getElementById('image-preview');
+            const placeholder = document.getElementById('preview-placeholder');
+            const overlay = document.getElementById('preview-overlay');
+            
+            img.src = '';
+            img.classList.add('hidden');
+            placeholder.classList.remove('hidden');
+            overlay.classList.add('hidden');
+            
+            // 清空 input files 状态以保证重复选相同图片时仍触发 onchange
+            document.getElementById('camera-file').value = '';
+            document.getElementById('gallery-file').value = '';
+            console.log('预览已重置。');
+        }
+
+        // ==========================================
+        // 4.1 WebRTC 相机取流截图 (更复杂的硬件调试)
+        // ==========================================
+        let webRtcStream = null;
+
+        async function startWebRTC() {
+            console.log('正在申请 WebRTC 相机权限...');
+            const modal = document.getElementById('webrtc-modal');
+            const video = document.getElementById('webrtc-video');
+
+            try {
+                // 尝试前置/后置摄像头
+                webRtcStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: "environment" } }, // 优先使用后置摄像头
+                    audio: false
+                });
+                video.srcObject = webRtcStream;
+                video.play();
+                modal.style.display = 'flex';
+                console.log('WebRTC 摄像头已挂载并开始流畅预览。');
+            } catch (err) {
+                console.error('WebRTC 初始化失败（可能是浏览器/WebView禁用了此API或未授权权限）：', err);
+                alert('WebRTC 相机调用失败：' + err.message);
+            }
+        }
+
+        function stopWebRTC() {
+            const modal = document.getElementById('webrtc-modal');
+            const video = document.getElementById('webrtc-video');
+            
+            if (webRtcStream) {
+                webRtcStream.getTracks().forEach(track => track.stop());
+                webRtcStream = null;
+            }
+            video.srcObject = null;
+            modal.style.display = 'none';
+            console.log('WebRTC 相机预览关闭。');
+        }
+
+        function snapWebRTC() {
+            const video = document.getElementById('webrtc-video');
+            const canvas = document.getElementById('webrtc-canvas');
+            if (!webRtcStream) {
+                console.error('取流已失效，无法截图');
+                return;
+            }
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL('image/png');
+            
+            const img = document.getElementById('image-preview');
+            const placeholder = document.getElementById('preview-placeholder');
+            const overlay = document.getElementById('preview-overlay');
+            
+            img.src = dataUrl;
+            img.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+            overlay.classList.remove('hidden');
+            
+            console.log('从 WebRTC 视频帧成功绘制并渲染出 PNG 图像快照。');
+            stopWebRTC();
+        }
+
+        // ==========================================
+        // 4.2 保存照片测试
+        // ==========================================
+        function savePhoto() {
+            const img = document.getElementById('image-preview');
+            let dataUrl = img.src;
+
+            // 如果当前无预览图片，自动生成一张包含测试信息的卡片图片并提供保存
+            if (img.classList.contains('hidden') || !dataUrl) {
+                console.log('当前预览图为空，正在动态渲染 H5 画布作为保存源...');
+                
+                const canvas = document.createElement('canvas');
+                canvas.width = 600;
+                canvas.height = 600;
+                const ctx = canvas.getContext('2d');
+
+                // 绚丽背景渐变
+                const gradient = ctx.createLinearGradient(0, 0, 600, 600);
+                gradient.addColorStop(0, '#8b5cf6');
+                gradient.addColorStop(0.5, '#ec4899');
+                gradient.addColorStop(1, '#06b6d4');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 600, 600);
+
+                // 添加水印与校验信息
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 36px Outfit, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('WebView H5 Save Test', 300, 240);
+
+                ctx.font = '24px Outfit, sans-serif';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.fillText('图片生成及保存通道：测试成功', 300, 300);
+
+                ctx.font = '16px monospace';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.fillText(`检测时间: ${new Date().toLocaleString()}`, 300, 380);
+                ctx.fillText(`UA: ${navigator.userAgent.substring(0, 40)}...`, 300, 410);
+
+                dataUrl = canvas.toDataURL('image/png');
+            }
+
+            try {
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.href = dataUrl;
+                downloadAnchor.download = `h5_save_test_${Date.now()}.png`;
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                document.body.removeChild(downloadAnchor);
+                console.log('保存命令已触发，如果是 App WebView 容器，请核验是否拦截触发原生下载/保存到相册。');
+            } catch (err) {
+                console.error('保存/下载动作触发异常：', err);
+            }
+        }
+
+        // ==========================================
+        // 5. Deep Link 跳转逻辑
+        // ==========================================
+        function jumpToScheme(scheme) {
+            if (!scheme) {
+                console.error('跳转 Scheme 不能为空');
+                alert('请输入 Scheme 地址！');
+                return;
+            }
+            console.log(`[Deep Link] 正在使用 JavaScript (window.location.href) 发起跳转 -> ${scheme}`);
+            
+            // 记录当前时间用于判断是否成功唤起
+            const startTime = Date.now();
+            
+            window.location.href = scheme;
+
+            // 延迟判断，如果2秒内依然在当前页面，说明极有可能未成功唤起，记录日志
+            setTimeout(() => {
+                const endTime = Date.now();
+                if (endTime - startTime < 2200) {
+                    console.warn(`[跳转反馈] 唤起动作已提交。若未跳转至对应 App，请检查 App 容器是否屏蔽了 Scheme，或目标 App 是否已正确安装。`);
+                }
+            }, 2000);
+        }
+
+        // ==========================================
+        // 6. Web API 调用测试
+        // ==========================================
+        
+        // 定位 API 测试
+        function testGeolocation() {
+            console.log('发起地理位置(GPS)获取请求...');
+            if (!navigator.geolocation) {
+                console.error('当前 WebView/浏览器 不支持 Geolocation API');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    console.log(`[GPS获取成功] 纬度(Lat): ${position.coords.latitude}, 经度(Lng): ${position.coords.longitude}, 精度: ${position.coords.accuracy}m`);
+                },
+                function(error) {
+                    let errMsg = '未知错误';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errMsg = '用户拒绝了定位授权';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errMsg = '无法获取当前位置信息';
+                            break;
+                        case error.TIMEOUT:
+                            errMsg = '定位获取超时';
+                            break;
+                    }
+                    console.error(`[GPS获取失败] 代码: ${error.code}, 详情: ${errMsg}`);
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+
+        // 振动 API 测试
+        function testVibration() {
+            if (navigator.vibrate) {
+                console.log('触发设备振动 300ms');
+                navigator.vibrate(300);
+            } else {
+                console.warn('当前设备/WebView不支持 navigator.vibrate 接口。');
+            }
+        }
+
+        // 通知 API 测试
+        function testNotification() {
+            console.log('申请通知系统授权...');
+            if (!("Notification" in window)) {
+                console.error('当前 WebView 环境不支持 Web Notification API');
+                return;
+            }
+
+            Notification.requestPermission().then(function(permission) {
+                console.log(`通知授权状态反馈: ${permission}`);
+                if (permission === "granted") {
+                    new Notification("WebView H5 测试终端", {
+                        body: "恭喜！这是一条测试通知信息。",
+                        icon: "https://via.placeholder.com/128"
+                    });
+                }
+            });
+        }
+
+        // 陀螺仪 / 罗盘监听测试
+        let isListeningOrientation = false;
+        function listenOrientation() {
+            const outputEl = document.getElementById('dev-orientation');
+            
+            if (isListeningOrientation) {
+                window.removeEventListener('deviceorientation', handleOrientation);
+                isListeningOrientation = false;
+                outputEl.textContent = '已停止监听';
+                console.log('已注销方向传感器事件监听');
+                return;
+            }
+
+            // iOS 13+ 需要主动授权
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                console.log('iOS设备，正在发起陀螺仪授权请求...');
+                DeviceOrientationEvent.requestPermission()
+                    .then(permissionState => {
+                        if (permissionState === 'granted') {
+                            bindOrientationListener();
+                        } else {
+                            console.error('用户拒绝了陀螺仪及加速传感器授权');
+                            outputEl.textContent = '无权限';
+                        }
+                    })
+                    .catch(err => {
+                        console.error('传感器接口鉴权异常：', err);
+                    });
+            } else {
+                // 普通安卓/老版iOS/网页端
+                bindOrientationListener();
+            }
+        }
+
+        function bindOrientationListener() {
+            const outputEl = document.getElementById('dev-orientation');
+            window.addEventListener('deviceorientation', handleOrientation);
+            isListeningOrientation = true;
+            console.log('已成功绑定 DeviceOrientationEvent 监听器，请旋转手机观察数值变化。');
+        }
+
+        function handleOrientation(event) {
+            const outputEl = document.getElementById('dev-orientation');
+            const alpha = event.alpha ? event.alpha.toFixed(1) : '0.0';
+            const beta = event.beta ? event.beta.toFixed(1) : '0.0';
+            const gamma = event.gamma ? event.gamma.toFixed(1) : '0.0';
+            
+            outputEl.textContent = `A:${alpha}° | B:${beta}° | G:${gamma}°`;
+        }
+
+    </script>
+</body>
+</html>
